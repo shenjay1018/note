@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生活足跡記錄器 (MVP)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .mood-btn.selected {
+            transform: scale(1.2);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
+        .toast {
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0s 0.5s, opacity 0.5s linear;
+        }
+        .toast.show {
+            visibility: visible;
+            opacity: 1;
+            transition: opacity 0.5s linear;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto max-w-lg p-4 min-h-screen">
+        <!-- 應用程式標題 -->
+        <header class="text-center my-6">
+            <h1 class="text-3xl font-bold text-gray-900">生活足跡記錄器</h1>
+            <p class="text-gray-600 mt-2">記錄你的每一筆消費，每一個心情瞬間。</p>
+        </header>
+
+        <!-- 輸入表單 -->
+        <main class="bg-white p-6 rounded-2xl shadow-lg mb-8">
+            <form id="entry-form">
+                <!-- 金額與描述 -->
+                <div class="grid grid-cols-3 gap-4 mb-4">
+                    <div class="col-span-1">
+                        <label for="amount" class="block text-sm font-medium text-gray-700">金額</label>
+                        <input type="number" id="amount" placeholder="NT$" class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500" required>
+                    </div>
+                    <div class="col-span-2">
+                        <label for="description" class="block text-sm font-medium text-gray-700">描述</label>
+                        <input type="text" id="description" placeholder="晚餐：巷口拉麵" class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500" required>
+                    </div>
+                </div>
+
+                <!-- 心情選擇 -->
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">心情</label>
+                    <div id="mood-selector" class="flex justify-around items-center bg-gray-50 p-3 rounded-lg">
+                        <button type="button" class="mood-btn text-3xl transition-transform duration-200" data-mood="😊">😊</button>
+                        <button type="button" class="mood-btn text-3xl transition-transform duration-200" data-mood="🥰">🥰</button>
+                        <button type="button" class="mood-btn text-3xl transition-transform duration-200" data-mood="😂">😂</button>
+                        <button type="button" class="mood-btn text-3xl transition-transform duration-200" data-mood="😥">😥</button>
+                        <button type="button" class="mood-btn text-3xl transition-transform duration-200" data-mood="🤔">🤔</button>
+                    </div>
+                    <input type="hidden" id="selected-mood" required>
+                </div>
+
+                <!-- 地點與照片 -->
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label for="location-btn" class="block text-sm font-medium text-gray-700">地點</label>
+                        <button type="button" id="location-btn" class="mt-1 w-full bg-white border border-gray-300 text-gray-700 py-2 px-4 rounded-lg shadow-sm hover:bg-gray-50 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" /></svg>
+                            <span id="location-text">獲取位置</span>
+                        </button>
+                        <input type="hidden" id="location-coords">
+                    </div>
+                    <div>
+                        <label for="photo-upload" class="block text-sm font-medium text-gray-700">照片</label>
+                        <input type="file" id="photo-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    </div>
+                </div>
+
+                <!-- 儲存按鈕 -->
+                <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-300">
+                    儲存紀錄
+                </button>
+            </form>
+        </main>
+
+        <!-- 紀錄列表 -->
+        <section id="entries-list" class="space-y-4">
+            <!-- 紀錄項目將會動態插入到這裡 -->
+        </section>
+        
+        <!-- 初始提示 -->
+        <div id="initial-prompt" class="text-center text-gray-500 py-10">
+            <p>還沒有任何紀錄。</p>
+            <p>試著新增第一筆生活足跡吧！</p>
+        </div>
+    </div>
+
+    <!-- 提示訊息框 -->
+    <div id="toast" class="toast fixed bottom-5 right-5 text-white py-2 px-4 rounded-lg shadow-xl">
+        <p id="toast-message"></p>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const entryForm = document.getElementById('entry-form');
+            const moodSelector = document.getElementById('mood-selector');
+            const selectedMoodInput = document.getElementById('selected-mood');
+            const locationBtn = document.getElementById('location-btn');
+            const locationText = document.getElementById('location-text');
+            const locationCoordsInput = document.getElementById('location-coords');
+            const photoUpload = document.getElementById('photo-upload');
+            const entriesList = document.getElementById('entries-list');
+            const initialPrompt = document.getElementById('initial-prompt');
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+
+            let currentMood = null;
+            let currentLocation = null;
+
+            // 從 localStorage 載入資料
+            const entries = JSON.parse(localStorage.getItem('lifeLogEntries')) || [];
+
+            function renderEntries() {
+                entriesList.innerHTML = '';
+                if (entries.length === 0) {
+                    initialPrompt.style.display = 'block';
+                } else {
+                    initialPrompt.style.display = 'none';
+                    // 將紀錄倒序排列，最新的在最上面
+                    entries.slice().reverse().forEach((entry) => {
+                        const entryElement = document.createElement('div');
+                        entryElement.className = 'bg-white p-4 rounded-xl shadow-md';
+                        
+                        let photoHTML = '';
+                        if (entry.photo) {
+                            photoHTML = `<img src="${entry.photo}" alt="${entry.description}" class="w-full h-48 object-cover rounded-lg mb-3">`;
+                        }
+
+                        let locationHTML = '<p class="text-sm text-gray-500">未記錄地點</p>';
+                        if (entry.location) {
+                            const [lat, lon] = entry.location.split(',');
+                            locationHTML = `
+                                <a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" class="text-sm text-blue-500 hover:underline flex items-center">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" /></svg>
+                                    查看地圖
+                                </a>`;
+                        }
+                        
+                        entryElement.innerHTML = `
+                            ${photoHTML}
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <h3 class="font-bold text-lg">${entry.description}</h3>
+                                    <p class="text-gray-800 font-semibold">NT$ ${entry.amount}</p>
+                                    <p class="text-xs text-gray-400 mt-1">${new Date(entry.timestamp).toLocaleString()}</p>
+                                </div>
+                                <div class="text-center">
+                                     <span class="text-4xl">${entry.mood}</span>
+                                     <div class="mt-2">${locationHTML}</div>
+                                </div>
+                            </div>
+                        `;
+                        entriesList.appendChild(entryElement);
+                    });
+                }
+            }
+            
+            function showToast(message, type = 'success') {
+                toastMessage.textContent = message;
+                toast.classList.remove('bg-green-500', 'bg-red-500');
+                if (type === 'error') {
+                    toast.classList.add('bg-red-500');
+                } else {
+                    toast.classList.add('bg-green-500');
+                }
+                toast.classList.add('show');
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                }, 3000);
+            }
+
+            // --- 事件監聽 ---
+
+            moodSelector.addEventListener('click', (e) => {
+                if (e.target.classList.contains('mood-btn')) {
+                    document.querySelectorAll('.mood-btn').forEach(btn => btn.classList.remove('selected'));
+                    e.target.classList.add('selected');
+                    currentMood = e.target.dataset.mood;
+                    selectedMoodInput.value = currentMood;
+                }
+            });
+
+            locationBtn.addEventListener('click', () => {
+                if (!navigator.geolocation) {
+                    showToast('您的瀏覽器不支援地理位置功能。', 'error');
+                    return;
+                }
+                // Geolocation API 需要在安全的環境下 (HTTPS) 執行
+                if (window.isSecureContext === false) {
+                    showToast('為了安全，獲取位置功能需要在 HTTPS 環境下執行。', 'error');
+                    locationText.textContent = '需要HTTPS';
+                    return;
+                }
+
+                locationText.textContent = '定位中...';
+                locationBtn.disabled = true;
+
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const { latitude, longitude } = position.coords;
+                        currentLocation = `${latitude},${longitude}`;
+                        locationCoordsInput.value = currentLocation;
+                        locationText.textContent = '定位成功!';
+                        locationBtn.disabled = false;
+                        locationBtn.classList.remove('bg-red-100', 'text-red-800');
+                        locationBtn.classList.add('bg-green-100', 'text-green-800');
+                    },
+                    (error) => {
+                        console.error('地理位置錯誤:', error);
+                        let errorMessage = '定位失敗';
+                        switch(error.code) {
+                            case error.PERMISSION_DENIED:
+                                errorMessage = "您拒絕了位置請求";
+                                break;
+                            case error.POSITION_UNAVAILABLE:
+                                errorMessage = "無法獲取當前位置資訊";
+                                break;
+                            case error.TIMEOUT:
+                                errorMessage = "定位請求超時";
+                                break;
+                        }
+                        showToast(errorMessage, 'error');
+                        locationText.textContent = '定位失敗';
+                        locationBtn.disabled = false;
+                        locationBtn.classList.remove('bg-green-100', 'text-green-800');
+                        locationBtn.classList.add('bg-red-100', 'text-red-800');
+                    },
+                    {
+                        enableHighAccuracy: true, // 提高精確度
+                        timeout: 10000, // 10秒超時
+                        maximumAge: 0 // 不使用快取
+                    }
+                );
+            });
+
+            entryForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+
+                const amount = document.getElementById('amount').value;
+                const description = document.getElementById('description').value;
+                const mood = selectedMoodInput.value;
+                const location = locationCoordsInput.value;
+                const photoFile = photoUpload.files[0];
+                
+                if (!mood) {
+                    showToast('請選擇一個心情！', 'error');
+                    return;
+                }
+
+                const newEntry = {
+                    id: Date.now(),
+                    amount,
+                    description,
+                    mood,
+                    location,
+                    timestamp: new Date().toISOString(),
+                    photo: null
+                };
+
+                if (photoFile) {
+                    const reader = new FileReader();
+                    reader.onload = function(event) {
+                        newEntry.photo = event.target.result;
+                        saveAndRender(newEntry);
+                    };
+                    reader.readAsDataURL(photoFile);
+                } else {
+                    saveAndRender(newEntry);
+                }
+            });
+
+            function saveAndRender(entry) {
+                entries.push(entry);
+                localStorage.setItem('lifeLogEntries', JSON.stringify(entries));
+                renderEntries();
+                
+                entryForm.reset();
+                currentMood = null;
+                currentLocation = null;
+                selectedMoodInput.value = '';
+                locationCoordsInput.value = '';
+                locationText.textContent = '獲取位置';
+                locationBtn.classList.remove('bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800');
+                document.querySelectorAll('.mood-btn').forEach(btn => btn.classList.remove('selected'));
+                
+                showToast('紀錄已成功儲存！');
+            }
+
+            renderEntries();
+        });
+    </script>
+</body>
+</html>
+
